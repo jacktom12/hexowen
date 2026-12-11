@@ -1843,6 +1843,136 @@ ${body ? &quot;\n&quot; + body : &quot;&quot;}
 晨，也可以喝酒到清晨，还可以踏上流浪之旅。
 想想看，十多岁时梦想的生活就握在手中
 山本文绪&lt;/p&gt;
+</content:encoded></item><item><title>自建图床</title><link>https://www.199105.xyz/posts/%E8%87%AA%E5%BB%BA%E5%9B%BE%E5%BA%8A/</link><guid isPermaLink="true">https://www.199105.xyz/posts/%E8%87%AA%E5%BB%BA%E5%9B%BE%E5%BA%8A/</guid><description>1.在CentOS上设置文件上传服务首先，确保你的CentOS服务器上安装了Node.js和npm，然后你可以安装Express和multer（一个用于处理multipart/formdata的中间件）。fallback…</description><pubDate>Fri, 27 Sep 2024 00:00:00 GMT</pubDate><content:encoded>&lt;ol&gt;
+&lt;li&gt;在 CentOS 上设置文件上传服务 首先，确保你的 CentOS 服务器上安装了 Node.js 和 npm，然后你可以安装 Express 和 multer（一个用于处理 multipart/form-data 的中间件）。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;pre&gt;&lt;code&gt;
+# 安装 Node.js（如果还没有安装的话）
+sudo yum install -y nodejs
+
+# 安装 Express 和 multer
+npm install express multer
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;然后，你可以创建一个简单的上传服务 server.js 文件：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;
+const express = require(&apos;express&apos;);
+const multer = require(&apos;multer&apos;);
+const path = require(&apos;path&apos;);
+const cors = require(&apos;cors&apos;);
+
+const app = express();
+const PORT = 3000;
+
+// 使用 CORS 允许跨域请求
+app.use(cors({
+    origin: &apos;&apos;, // 允许的来源（你的前端地址）
+    methods: [&apos;GET&apos;, &apos;POST&apos;], // 允许的请求方法
+    allowedHeaders: [&apos;Content-Type&apos;, &apos;Authorization&apos;] // 允许的请求头
+}));
+
+// 设置文件存储配置
+const storage = multer.diskStorage({
+    destination: (req, file, cb) =&amp;gt; {
+        cb(null, &apos;uploads/&apos;); // 保存上传文件的目录
+    },
+    filename: (req, file, cb) =&amp;gt; {
+        // 生成带时间戳的文件名
+        const uniqueSuffix = Date.now() + &apos;-&apos; + Math.round(Math.random() * 1E9);
+        const extension = path.extname(file.originalname);
+        cb(null, uniqueSuffix + extension);
+    }
+});
+
+const upload = multer({ storage: storage });
+
+// 用户名和密码 (你可以在这里定义自己的用户名和密码)
+const USERNAME = &apos;&apos;;
+const PASSWORD = &apos;&apos;;
+
+// 简单的授权中间件
+const authenticate = (req, res, next) =&amp;gt; {
+    const authHeader = req.headers.authorization;
+
+    if (!authHeader) {
+        return res.status(401).json({ message: &apos;未授权：缺少授权头&apos; });
+    }
+
+    // 检查用户名和密码
+    const [username, password] = Buffer.from(authHeader.split(&apos; &apos;)[1], &apos;base64&apos;).toString().split(&apos;:&apos;);
+
+    if (username === USERNAME &amp;amp;&amp;amp; password === PASSWORD) {
+        next(); // 验证成功，继续处理
+    } else {
+        res.status(403).json({ message: &apos;用户名或密码错误&apos; });
+    }
+};
+
+// 上传文件路由，使用授权中间件
+app.post(&apos;/upload&apos;, authenticate, upload.array(&apos;files&apos;), (req, res) =&amp;gt; {
+    if (!req.files || req.files.length === 0) {
+        return res.status(400).json({ message: &apos;没有文件被上传&apos; });
+    }
+
+    try {
+        const files = req.files.map(file =&amp;gt; {
+            return { path: `/uploads/${file.filename}` }; // 使用带时间戳的文件名
+        });
+
+        res.status(200).json({ files });
+    } catch (error) {
+        console.error(&apos;文件上传失败:&apos;, error);
+        res.status(500).json({ message: &apos;服务器内部错误&apos; });
+    }
+});
+
+// 提供静态文件服务
+app.use(&apos;/uploads&apos;, express.static(path.join(__dirname, &apos;uploads&apos;)));
+
+app.listen(PORT, () =&amp;gt; {
+    console.log(`服务器已启动，监听端口 ${PORT}`);
+});
+&lt;/code&gt;&lt;/pre&gt;
+&lt;ul&gt;
+&lt;li&gt;运行服务器：当然端口要开放。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;pre&gt;&lt;code&gt;
+node server.js
+&lt;/code&gt;&lt;/pre&gt;
+&lt;ul&gt;
+&lt;li&gt;这样每次都手动运行麻烦，直接改成随即启动的服务，centos版本设置方法：&lt;/li&gt;
+&lt;/ul&gt;
+&lt;pre&gt;&lt;code&gt;
+1.创建服务文件：
+sudo nano /etc/systemd/system/image-uploader.service
+2.编写服务文件内容：
+[Unit]
+Description=Image Uploader Service
+After=network.target
+
+[Service]
+Type=simple
+User=your_user #root可以不设置这一行
+WorkingDirectory=/opt/made
+ExecStart=/usr/bin/node /opt/made/server.js
+Restart=on-failure
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target
+3.重新加载systemd配置：
+sudo systemctl daemon-reload
+4.启动服务：
+sudo systemctl start image-uploader
+5.设置服务开机启动：
+sudo systemctl enable image-uploader
+6检查服务状态：
+sudo systemctl status image-uploader
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;然后前端改改就差不多了&lt;/p&gt;
+&lt;p&gt;如果前端页面js出现缓存一直难于清除，除了浏览器上操作强制刷新，F12后台进行勾选不缓存之外，还有一个情况要考虑，就是如果你是cf代理了，那就新建页面规则进行特定域名设置cache level bypass。这样就可以秒同步了。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;效果图&lt;/li&gt;
+&lt;/ul&gt;
 </content:encoded></item><item><title>下妻物语</title><link>https://www.199105.xyz/posts/%E4%B8%8B%E5%A6%BB%E7%89%A9%E8%AF%AD/</link><guid isPermaLink="true">https://www.199105.xyz/posts/%E4%B8%8B%E5%A6%BB%E7%89%A9%E8%AF%AD/</guid><description>青春永远带着中二气息！</description><pubDate>Sun, 08 Sep 2024 00:00:00 GMT</pubDate><content:encoded>&lt;p&gt;:::tip
 此时的她还不算是肥恭吧！
 :::
@@ -1877,6 +2007,33 @@ ${body ? &quot;\n&quot; + body : &quot;&quot;}
 &lt;img src=&quot;https://images.weserv.nl/?url=https://raw.githubusercontent.com/jacktom12/blogpic3/main/28.webp&quot; alt=&quot;&quot; /&gt;
 &lt;img src=&quot;https://images.weserv.nl/?url=https://raw.githubusercontent.com/jacktom12/blogpic3/main/29.webp&quot; alt=&quot;&quot; /&gt;
 &lt;img src=&quot;https://images.weserv.nl/?url=https://raw.githubusercontent.com/jacktom12/blogpic3/main/30.webp&quot; alt=&quot;&quot; /&gt;&lt;/p&gt;
+</content:encoded></item><item><title>电影亡灵插曲</title><link>https://www.199105.xyz/posts/%E7%94%B5%E5%BD%B1%E4%BA%A1%E7%81%B5%E6%8F%92%E6%9B%B2/</link><guid isPermaLink="true">https://www.199105.xyz/posts/%E7%94%B5%E5%BD%B1%E4%BA%A1%E7%81%B5%E6%8F%92%E6%9B%B2/</guid><description>theysaysurrendertheysayitmusthavebeensurrendertheycannotseehowicouldloveamanlikeiloveyouItellthemallthattherei…</description><pubDate>Tue, 30 Jul 2024 00:00:00 GMT</pubDate><content:encoded>&lt;p&gt;&lt;code&gt;they say surrender&lt;/code&gt;&lt;/p&gt;
+&lt;p&gt;they say it must have been surrender&lt;/p&gt;
+&lt;p&gt;they cannot see how i could love a man like i love you&lt;/p&gt;
+&lt;p&gt;I tell them all that there is to remember&lt;/p&gt;
+&lt;p&gt;and i don′t recall anything but your tenderness true&lt;/p&gt;
+&lt;p&gt;they say - everything comes to an end&lt;/p&gt;
+&lt;p&gt;that even the strongest will bend&lt;/p&gt;
+&lt;p&gt;given the chances of time&lt;/p&gt;
+&lt;p&gt;they say - a love like ours will not last&lt;/p&gt;
+&lt;p&gt;but i’ve seen the future in stars&lt;/p&gt;
+&lt;p&gt;and i know it′s ours to refine&lt;/p&gt;
+&lt;p&gt;they say - you will show me your true colours&lt;/p&gt;
+&lt;p&gt;the moment the sun sets behind the mountain we lean on&lt;/p&gt;
+&lt;p&gt;but i know - angels are there just for lovers&lt;/p&gt;
+&lt;p&gt;and gently they guard us each day&lt;/p&gt;
+&lt;p&gt;and they keep our love warm&lt;/p&gt;
+&lt;p&gt;they say - you’re not the lover for me&lt;/p&gt;
+&lt;p&gt;hoping for proof they don’t see&lt;/p&gt;
+&lt;p&gt;somehow awaiting your crime&lt;/p&gt;
+&lt;p&gt;I fall - into your arms&lt;/p&gt;
+&lt;p&gt;with my heart open as wide as the stars&lt;/p&gt;
+&lt;p&gt;I know that your love is mine&lt;/p&gt;
+&lt;p&gt;they say - love in the dark is surrender&lt;/p&gt;
+&lt;p&gt;all i recall is the fire that burns in our eyes&lt;/p&gt;
+&lt;p&gt;i know - we will be always together&lt;/p&gt;
+&lt;p&gt;forever is only a drop in the ocean of sighs&lt;/p&gt;
+&lt;p&gt;&lt;code&gt;-------the end-------&lt;/code&gt;&lt;/p&gt;
 </content:encoded></item><item><title>日剧</title><link>https://www.199105.xyz/posts/%E6%97%A5%E5%89%A7/</link><guid isPermaLink="true">https://www.199105.xyz/posts/%E6%97%A5%E5%89%A7/</guid><description>看剧首先看颜值！</description><pubDate>Tue, 14 May 2024 00:00:00 GMT</pubDate><content:encoded>&lt;p&gt;&lt;img src=&quot;https://cdn.jsdelivr.net/gh/jacktom12/blogPics@main/20240514145807.png&quot; alt=&quot;图片&quot; /&gt;
 &lt;img src=&quot;https://cdn.jsdelivr.net/gh/jacktom12/blogPics@main/20240514170552.png&quot; alt=&quot;图片&quot; /&gt;
 &lt;img src=&quot;https://cdn.jsdelivr.net/gh/jacktom12/blogPics@main/20240514173011.png&quot; alt=&quot;图片&quot; /&gt;
@@ -1889,6 +2046,588 @@ ${body ? &quot;\n&quot; + body : &quot;&quot;}
 &lt;img src=&quot;https://cdn.jsdelivr.net/gh/jacktom12/blogPics@main/20240515201803.png&quot; alt=&quot;图片&quot; /&gt;
 &lt;img src=&quot;https://cdn.jsdelivr.net/gh/jacktom12/blogPics@main/20240523124138.png&quot; alt=&quot;图片&quot; /&gt;
 &lt;img src=&quot;https://cdn.jsdelivr.net/gh/jacktom12/blogPics@main/20240607135302.png&quot; alt=&quot;图片&quot; /&gt;&lt;/p&gt;
+</content:encoded></item><item><title>圆桌派节目嘉宾整理</title><link>https://www.199105.xyz/posts/%E5%9C%86%E6%A1%8C%E6%B4%BE%E8%8A%82%E7%9B%AE%E5%98%89%E5%AE%BE%E6%95%B4%E7%90%86/</link><guid isPermaLink="true">https://www.199105.xyz/posts/%E5%9C%86%E6%A1%8C%E6%B4%BE%E8%8A%82%E7%9B%AE%E5%98%89%E5%AE%BE%E6%95%B4%E7%90%86/</guid><description>圆桌派·第六季（2022）集数标题日期嘉宾1人艺（上）：“三形儿六劲儿心已八无意则十”20220818濮存昕、李光复、周轶君2人艺（下）：“人才啊！”20220825濮存昕、李光复、周轶君3天文：“我们人类是不是孤独的？…</description><pubDate>Mon, 08 Apr 2024 00:00:00 GMT</pubDate><content:encoded>&lt;h3&gt;圆桌派 · 第六季（2022）&lt;/h3&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;集数&lt;/th&gt;
+&lt;th&gt;标题&lt;/th&gt;
+&lt;th&gt;日期&lt;/th&gt;
+&lt;th&gt;嘉宾&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;1&lt;/td&gt;
+&lt;td&gt;人艺（上）：“三形儿六劲儿心已八无意则十”&lt;/td&gt;
+&lt;td&gt;2022-08-18&lt;/td&gt;
+&lt;td&gt;濮存昕、李光复、周轶君&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;2&lt;/td&gt;
+&lt;td&gt;人艺（下）：“人才啊！”&lt;/td&gt;
+&lt;td&gt;2022-08-25&lt;/td&gt;
+&lt;td&gt;濮存昕、李光复、周轶君&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;3&lt;/td&gt;
+&lt;td&gt;天文：“我们人类是不是孤独的？”&lt;/td&gt;
+&lt;td&gt;2022-09-01&lt;/td&gt;
+&lt;td&gt;朱进、邓李才、周轶君&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;4&lt;/td&gt;
+&lt;td&gt;审美：“何为雅？何为俗？”&lt;/td&gt;
+&lt;td&gt;2022-09-08&lt;/td&gt;
+&lt;td&gt;张立宪、邱志杰、徐累&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;5&lt;/td&gt;
+&lt;td&gt;睡 · 梦：“它是唯一你自己的秘密”&lt;/td&gt;
+&lt;td&gt;2022-09-15&lt;/td&gt;
+&lt;td&gt;张立宪、武志红、陈晓楠&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;6&lt;/td&gt;
+&lt;td&gt;脱口秀：“开玩笑，开玩笑”&lt;/td&gt;
+&lt;td&gt;2022-09-22&lt;/td&gt;
+&lt;td&gt;周奇墨、史航、呼兰&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;7&lt;/td&gt;
+&lt;td&gt;考古：“我发现了一座城”&lt;/td&gt;
+&lt;td&gt;2022-09-22&lt;/td&gt;
+&lt;td&gt;唐际根、马未都、陈晓楠&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;8&lt;/td&gt;
+&lt;td&gt;挑战：“兴致勃勃地去失败”&lt;/td&gt;
+&lt;td&gt;2022-09-29&lt;/td&gt;
+&lt;td&gt;邓亚萍、潘采夫、周轶君&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;9&lt;/td&gt;
+&lt;td&gt;量子：“不对！不是这样”&lt;/td&gt;
+&lt;td&gt;2022-10-13&lt;/td&gt;
+&lt;td&gt;贾则贤、郝景芳、张立宪&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;10&lt;/td&gt;
+&lt;td&gt;证美：“科学、艺术、然后美”&lt;/td&gt;
+&lt;td&gt;2022-10-20&lt;/td&gt;
+&lt;td&gt;张双南、张立宪、邱志杰&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;11&lt;/td&gt;
+&lt;td&gt;远征：“这也太戏剧性了！”&lt;/td&gt;
+&lt;td&gt;2022-10-27&lt;/td&gt;
+&lt;td&gt;冯远征、杨明鑫、陆璐&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;12&lt;/td&gt;
+&lt;td&gt;哲学：“密涅瓦的猫头鹰黄昏时起飞&lt;/td&gt;
+&lt;td&gt;2022-11-03&lt;/td&gt;
+&lt;td&gt;赵林、呼兰、刘子超&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h3&gt;圆桌派 · 第五季（2021）&lt;/h3&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;集数&lt;/th&gt;
+&lt;th&gt;标题&lt;/th&gt;
+&lt;th&gt;日期&lt;/th&gt;
+&lt;th&gt;嘉宾&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;1&lt;/td&gt;
+&lt;td&gt;心战：“把球打到台子上！”&lt;/td&gt;
+&lt;td&gt;2021-09-23&lt;/td&gt;
+&lt;td&gt;邓亚萍、马未都、许子东&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;2&lt;/td&gt;
+&lt;td&gt;传承：“我跟父亲越老越像！”&lt;/td&gt;
+&lt;td&gt;2021-09-30&lt;/td&gt;
+&lt;td&gt;陈佩斯、周轶君、马未都&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;3&lt;/td&gt;
+&lt;td&gt;笑道：“爱笑咱就打不起来”&lt;/td&gt;
+&lt;td&gt;2021-10-07&lt;/td&gt;
+&lt;td&gt;陈佩斯、任长箴、马未都&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;4&lt;/td&gt;
+&lt;td&gt;品质：“告诉了我一个诀窍”&lt;/td&gt;
+&lt;td&gt;2021-10-14&lt;/td&gt;
+&lt;td&gt;陈晓卿、周轶君、许子东&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;5&lt;/td&gt;
+&lt;td&gt;边界：“你 PUA 我！”&lt;/td&gt;
+&lt;td&gt;2021-10-21&lt;/td&gt;
+&lt;td&gt;李松蔚、周轶君、许子东&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;6&lt;/td&gt;
+&lt;td&gt;凡学：“我价格太高自己请不起”&lt;/td&gt;
+&lt;td&gt;2021-10-28&lt;/td&gt;
+&lt;td&gt;陈晓卿、周轶君、许子东&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;7&lt;/td&gt;
+&lt;td&gt;社交：“有句话不知该不该说”&lt;/td&gt;
+&lt;td&gt;2021-11-04&lt;/td&gt;
+&lt;td&gt;周轶君、马未都、许子东&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;8&lt;/td&gt;
+&lt;td&gt;独行：“没人知道你是谁”&lt;/td&gt;
+&lt;td&gt;2021-11-11&lt;/td&gt;
+&lt;td&gt;刘子超、周轶君、许子东&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;9&lt;/td&gt;
+&lt;td&gt;简单：“你别让我选了”&lt;/td&gt;
+&lt;td&gt;2021-11-18&lt;/td&gt;
+&lt;td&gt;肖全、周轶君、许子东&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;10&lt;/td&gt;
+&lt;td&gt;体面：“丢人就挣钱？挣钱就丢人？”&lt;/td&gt;
+&lt;td&gt;2021-11-25&lt;/td&gt;
+&lt;td&gt;马未都、周轶君、许子东&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;11&lt;/td&gt;
+&lt;td&gt;基因：一个理科生侃晕三个文科生&lt;/td&gt;
+&lt;td&gt;2021-12-02&lt;/td&gt;
+&lt;td&gt;周轶君、许子东、尹烨&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;12&lt;/td&gt;
+&lt;td&gt;多样：“我相信人类的代码中有爱”&lt;/td&gt;
+&lt;td&gt;2021-12-09&lt;/td&gt;
+&lt;td&gt;周轶君、许子东、尹烨&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h3&gt;第四季&lt;/h3&gt;
+&lt;p&gt;第一集 我们：朋友一生一起走 窦文涛、马未都、周迅、陈坤&lt;/p&gt;
+&lt;p&gt;第二集 高配：“隐形贫困人口” 窦文涛、梁文道、武志红、蒋方舟&lt;/p&gt;
+&lt;p&gt;第三集 “执生”：拍到吐 搞笑惨 王晶、梁文道、周轶君、窦文涛&lt;/p&gt;
+&lt;p&gt;第四集 打工：谁要996？谁被996? 梁文道、马家辉、周轶君、窦文涛&lt;/p&gt;
+&lt;p&gt;第五集 自在：此心安处是吾乡 周迅、马未都、张亚东、窦文涛&lt;/p&gt;
+&lt;p&gt;第六集 情绪：你的心情好吗？心能管理吗？ 陈坤，张亚东，周轶君、窦文涛&lt;/p&gt;
+&lt;p&gt;第七集 冤家：原生家庭说恩怨 武志红、蒋方舟、梁文道、窦文涛&lt;/p&gt;
+&lt;p&gt;第八集 熟人：中国式人际关系 魏一平、马未都、蒋方舟、窦文涛&lt;/p&gt;
+&lt;p&gt;第九集 “血拼”：买、退、换、闹 梁文道、周轶君、马家辉、窦文涛&lt;/p&gt;
+&lt;p&gt;第十集 赌女:对自己狠的女人 严歌苓、马未都、蒋方舟、窦文涛&lt;/p&gt;
+&lt;p&gt;第十一集 星婚：分合的幕前幕后 汪海林、蒋方舟、马未都、窦文涛&lt;/p&gt;
+&lt;p&gt;第十二集 沪生：上海的腔调 金宇澄、马未都、周轶君、窦文涛&lt;/p&gt;
+&lt;p&gt;第十三集 日本：从北野武离婚探日本文化 蒋丰、蒋方舟、马未都、窦文涛&lt;/p&gt;
+&lt;p&gt;第十四集 乐迷：听音乐有鄙视链吗？ 亚东，二手玫瑰主唱梁龙，周轶君、窦文涛&lt;/p&gt;
+&lt;p&gt;第十五集 偏激：跟孩子沟通不简单 李玫瑾、马未都、蒋方舟、窦文涛&lt;/p&gt;
+&lt;p&gt;第十六集 睡梦：你是真的睡不着吗？ 王蒙、窦文涛、&lt;/p&gt;
+&lt;p&gt;第十七集 流量：几家欢乐几家愁？ 魏武挥、马家辉、蒋方舟、窦文涛&lt;/p&gt;
+&lt;p&gt;第十八集 防身：当代女子防身术 李玫瑾、马未都、蒋方舟&lt;/p&gt;
+&lt;p&gt;第十九集 买单：逃单、抢单 饭桌见世情 金宇澄、马未都、周轶君&lt;/p&gt;
+&lt;p&gt;第二十集 汉字：“天雨粟 鬼夜哭” 王蒙、李菁、朱大可，窦文涛&lt;/p&gt;
+&lt;p&gt;第二十一集 拖延：迟到成症的N种解释 /&lt;/p&gt;
+&lt;p&gt;第二十二集 肉味:舌尖上的中外 罗朗、陈晓卿、梁文道-、窦文涛&lt;/p&gt;
+&lt;p&gt;第二十三集 误读：你常遇到会错意吗？ 周轶君、马家辉、梁文道、窦文涛&lt;/p&gt;
+&lt;p&gt;第二十四集 斜杠:理想还是欲望？一专还是多能？ 杨好、马家辉、梁文道、窦文涛&lt;/p&gt;
+&lt;p&gt;第二十五集 游历：不远万里来到中国 马家辉、窦文涛、蒋方舟、罗朗&lt;/p&gt;
+&lt;p&gt;第二十六集 亲情：我们的父母 窦文涛、周轶君、马家辉、梁文道&lt;/p&gt;
+&lt;p&gt;第二十七集 圆桌派S4E27分手：拒绝的理由 蒋方舟、梁文道 、马家辉、窦文涛&lt;/p&gt;
+&lt;p&gt;第二十八集 独居：一个人住好吗 窦文涛、梁文道、周轶君、马家辉&lt;/p&gt;
+&lt;p&gt;第二十九集 菜市：食过返寻味 窦文涛、陈晓卿、马家辉、梁文道&lt;/p&gt;
+&lt;h3&gt;第三季&lt;/h3&gt;
+&lt;p&gt;第一集&lt;/p&gt;
+&lt;p&gt;人设：粉丝时代 人设属于谁&lt;/p&gt;
+&lt;p&gt;窦文涛 马未都 蒋方舟 马家辉&lt;/p&gt;
+&lt;p&gt;第二集&lt;/p&gt;
+&lt;p&gt;界限：社交时代有没有男女之防&lt;/p&gt;
+&lt;p&gt;窦文涛 马未都 蒋方舟 马家辉&lt;/p&gt;
+&lt;p&gt;第三集&lt;/p&gt;
+&lt;p&gt;渣男：如何一眼识别渣男&lt;/p&gt;
+&lt;p&gt;窦文涛 马未都 蒋方舟 李玫瑾&lt;/p&gt;
+&lt;p&gt;第四集&lt;/p&gt;
+&lt;p&gt;爱哭：何时你变得爱哭了&lt;/p&gt;
+&lt;p&gt;窦文涛 马未都 马家辉 陈鲁豫&lt;/p&gt;
+&lt;p&gt;第五集&lt;/p&gt;
+&lt;p&gt;佛系：你真的“无所谓吗”&lt;/p&gt;
+&lt;p&gt;许子东 马家辉 梁文道 窦文涛&lt;/p&gt;
+&lt;p&gt;第六集&lt;/p&gt;
+&lt;p&gt;亲戚：过年需要亲戚吗&lt;/p&gt;
+&lt;p&gt;马家辉 梁文道 许子东 窦文涛&lt;/p&gt;
+&lt;p&gt;第七集&lt;/p&gt;
+&lt;p&gt;母亲：你与妈妈的相处模式&lt;/p&gt;
+&lt;p&gt;许子东 周轶君 韩庚 窦文涛&lt;/p&gt;
+&lt;p&gt;第八集&lt;/p&gt;
+&lt;p&gt;怀旧：青春时代真的美吗&lt;/p&gt;
+&lt;p&gt;马未都 马家辉 蒋雯丽 窦文涛&lt;/p&gt;
+&lt;p&gt;第九集&lt;/p&gt;
+&lt;p&gt;演员：演员是怎样一种生物&lt;/p&gt;
+&lt;p&gt;马家辉 马未都 蒋雯丽 窦文涛&lt;/p&gt;
+&lt;p&gt;第十集&lt;/p&gt;
+&lt;p&gt;成就：你有成就吗&lt;/p&gt;
+&lt;p&gt;梁文道 许子东 马家辉 窦文涛&lt;/p&gt;
+&lt;p&gt;第十一集&lt;/p&gt;
+&lt;p&gt;烂片：怎么算烂 为何会烂&lt;/p&gt;
+&lt;p&gt;李艾 马未都 汪海林 窦文涛&lt;/p&gt;
+&lt;p&gt;第十二集&lt;/p&gt;
+&lt;p&gt;供养：谁养谁 亲密关系的背后&lt;/p&gt;
+&lt;p&gt;梁文道 周轶君 陈志武 窦文涛&lt;/p&gt;
+&lt;p&gt;第十三集&lt;/p&gt;
+&lt;p&gt;逆商：如何面对逆境&lt;/p&gt;
+&lt;p&gt;许子东 李小牧 周轶君 窦文涛&lt;/p&gt;
+&lt;p&gt;第十四集&lt;/p&gt;
+&lt;p&gt;规则：你怎么理解规则&lt;/p&gt;
+&lt;p&gt;马家辉 周轶君 梁文道 窦文涛&lt;/p&gt;
+&lt;p&gt;第十五集&lt;/p&gt;
+&lt;p&gt;求知：眼花缭乱知识控&lt;/p&gt;
+&lt;p&gt;马伯庸 蒋方舟 史航 窦文涛&lt;/p&gt;
+&lt;p&gt;第十六集&lt;/p&gt;
+&lt;p&gt;抄袭：侵权这事怎么断&lt;/p&gt;
+&lt;p&gt;蒋方舟 汪海林 马家辉 窦文涛&lt;/p&gt;
+&lt;p&gt;第十七集&lt;/p&gt;
+&lt;p&gt;鲜肉：这是好词还是坏词&lt;/p&gt;
+&lt;p&gt;李小牧 许子东 韩庚 窦文涛&lt;/p&gt;
+&lt;p&gt;第十八集&lt;/p&gt;
+&lt;p&gt;看戏：看门道与看热闹&lt;/p&gt;
+&lt;p&gt;王珮瑜 梁文道 王蒙 窦文涛&lt;/p&gt;
+&lt;p&gt;第十九集&lt;/p&gt;
+&lt;p&gt;低欲：小小的确定的幸福&lt;/p&gt;
+&lt;p&gt;梁文道 马家辉 陈志武 窦文涛&lt;/p&gt;
+&lt;p&gt;第二十集&lt;/p&gt;
+&lt;p&gt;艺考：“你的梦想是什么”&lt;/p&gt;
+&lt;p&gt;蒋方舟 马家辉 汪海林 窦文涛&lt;/p&gt;
+&lt;p&gt;第二十一集&lt;/p&gt;
+&lt;p&gt;细节：魔鬼藏在细节里&lt;/p&gt;
+&lt;p&gt;蒋方舟 马伯庸 史航 窦文涛&lt;/p&gt;
+&lt;p&gt;第二十二集&lt;/p&gt;
+&lt;p&gt;选书：读什么书成什么人&lt;/p&gt;
+&lt;p&gt;张立宪 蒋方舟 梁文道 窦文涛&lt;/p&gt;
+&lt;p&gt;第二十三集&lt;/p&gt;
+&lt;p&gt;跳槽：跳槽季 越跳越迷茫&lt;/p&gt;
+&lt;p&gt;蒋方舟 梁文道 张立宪 窦文涛&lt;/p&gt;
+&lt;p&gt;第二十四集&lt;/p&gt;
+&lt;p&gt;失恋：失恋是一种病&lt;/p&gt;
+&lt;p&gt;李玫瑾 蒋方舟 梁文道 窦文涛&lt;/p&gt;
+&lt;h3&gt;第二季&lt;/h3&gt;
+&lt;p&gt;第一集 家世：决定你多少&lt;/p&gt;
+&lt;p&gt;窦文涛 马未都 蒋方舟 柯蓝&lt;/p&gt;
+&lt;p&gt;第二集 离谱：你被猪队友坑过吗&lt;/p&gt;
+&lt;p&gt;窦文涛 蒋方舟 柯蓝 马未都&lt;/p&gt;
+&lt;p&gt;第三集 恭维：夸人的智商与情商&lt;/p&gt;
+&lt;p&gt;窦文涛 陈晓卿 马未都 蒋方舟&lt;/p&gt;
+&lt;p&gt;第四集 火锅：火锅江湖 你属于哪一派？&lt;/p&gt;
+&lt;p&gt;窦文涛 河森堡 马未都 陈晓卿&lt;/p&gt;
+&lt;p&gt;第五集 考试：高考压力怎么解&lt;/p&gt;
+&lt;p&gt;窦文涛 马家辉 梁文道 许子东&lt;/p&gt;
+&lt;p&gt;第六集 女德：丁璇之荒谬怎理解&lt;/p&gt;
+&lt;p&gt;窦文涛 许子东 梁文道 马家辉&lt;/p&gt;
+&lt;p&gt;第七集 反派：怎么演&quot;坏&quot;人？&lt;/p&gt;
+&lt;p&gt;窦文涛 梁文道 许子东 何冰&lt;/p&gt;
+&lt;p&gt;第八集 适应：要不要跨出&quot;舒适区&quot;？&lt;/p&gt;
+&lt;p&gt;窦文涛 许子东 梁文道 何冰&lt;/p&gt;
+&lt;p&gt;第九集 古风：你喜欢哪位古人？&lt;/p&gt;
+&lt;p&gt;窦文涛 丁学良 阎焰 梅毅&lt;/p&gt;
+&lt;p&gt;第十集 品位：品味暴露你是谁？&lt;/p&gt;
+&lt;p&gt;窦文涛 马家辉 阎焰 孟广美&lt;/p&gt;
+&lt;p&gt;第十一集 AI：圆桌新嘉宾 空前不绝后&lt;/p&gt;
+&lt;p&gt;窦文涛 梁文道 杨强 许子东 机器人-魔镜&lt;/p&gt;
+&lt;p&gt;第十二集 移民：异国他乡正确打开方式&lt;/p&gt;
+&lt;p&gt;窦文涛 孟广美 丁学良 马家辉&lt;/p&gt;
+&lt;p&gt;第十三集 租房：谁的人生不是匆匆“租”客？&lt;/p&gt;
+&lt;p&gt;窦文涛 周轶君 梁文道 许子东&lt;/p&gt;
+&lt;p&gt;第十四集 失眠：缺觉时代怎么破？&lt;/p&gt;
+&lt;p&gt;窦文涛 周轶君 梁文道 许子东&lt;/p&gt;
+&lt;p&gt;第十五集 想瘦：我的身体我做主？自控力之战&lt;/p&gt;
+&lt;p&gt;窦文涛 蒋方舟 马未都 梁文道&lt;/p&gt;
+&lt;p&gt;第十六集 宵夜：有故事的夜 中国深夜食堂&lt;/p&gt;
+&lt;p&gt;窦文涛 李小牧 蒋方舟 陈晓卿&lt;/p&gt;
+&lt;p&gt;第十七集 吸猫：喵星人的爱与哀愁&lt;/p&gt;
+&lt;p&gt;窦文涛 马未都 梁文道 蒋方舟 黄枪枪(猫)&lt;/p&gt;
+&lt;p&gt;第十八集 掌控：工作与生活真能平衡吗&lt;/p&gt;
+&lt;p&gt;窦文涛 梁文道 马未都 蒋方舟&lt;/p&gt;
+&lt;p&gt;第十九集 作女：女人为何要作&lt;/p&gt;
+&lt;p&gt;窦文涛 马伊琍 马未都 潘采夫&lt;/p&gt;
+&lt;p&gt;第二十集 成熟：从作女到熟女&lt;/p&gt;
+&lt;p&gt;窦文涛 马伊琍 潘采夫 马未都&lt;/p&gt;
+&lt;p&gt;第二十一集 面子：多少钱一斤&lt;/p&gt;
+&lt;p&gt;窦文涛 许子东 梁文道 马家辉&lt;/p&gt;
+&lt;p&gt;第二十二集 点菜：会点菜 吃遍天&lt;/p&gt;
+&lt;p&gt;窦文涛 蒋方舟 陈晓卿 李小牧&lt;/p&gt;
+&lt;p&gt;第二十三集 心安：安全感 真的安全吗？&lt;/p&gt;
+&lt;p&gt;窦文涛 周轶君 马家辉 梁文道&lt;/p&gt;
+&lt;p&gt;第二十四集 玩去：这个时候放飞自己&lt;/p&gt;
+&lt;p&gt;窦文涛 梁文道 马家辉 许子东&lt;/p&gt;
+&lt;h3&gt;第一季&lt;/h3&gt;
+&lt;p&gt;第一集 “师徒”&lt;/p&gt;
+&lt;p&gt;窦文涛 马未都 余世存 梁文道&lt;/p&gt;
+&lt;p&gt;第二集 “出轨”&lt;/p&gt;
+&lt;p&gt;窦文涛 马未都 余世存 梁文道&lt;/p&gt;
+&lt;p&gt;第三集 “母女”&lt;/p&gt;
+&lt;p&gt;窦文涛 周轶君 黄佟佟 马家辉&lt;/p&gt;
+&lt;p&gt;第四集 “音乐”&lt;/p&gt;
+&lt;p&gt;窦文涛 张亚东 刘索拉 冯唐&lt;/p&gt;
+&lt;p&gt;第五集 “异国”&lt;/p&gt;
+&lt;p&gt;窦文涛 张亚东 刘索拉 冯唐&lt;/p&gt;
+&lt;p&gt;第六集 “匠人”&lt;/p&gt;
+&lt;p&gt;窦文涛 曹星原 刘炎焱 徐累&lt;/p&gt;
+&lt;p&gt;第七集 “网红”&lt;/p&gt;
+&lt;p&gt;窦文涛 李小牧 李艾 冯唐&lt;/p&gt;
+&lt;p&gt;第八集 “男色”&lt;/p&gt;
+&lt;p&gt;窦文涛 李小牧 张亚东 李艾&lt;/p&gt;
+&lt;p&gt;第九集 “我们为什么喜欢八卦”&lt;/p&gt;
+&lt;p&gt;窦文涛 周轶君 黄佟佟 马家辉&lt;/p&gt;
+&lt;p&gt;第十集 “中国人的美国梦碎了吗”&lt;/p&gt;
+&lt;p&gt;窦文涛 陈丹青 刘索拉 徐累&lt;/p&gt;
+&lt;p&gt;第十一集 “不想上班怎么破”&lt;/p&gt;
+&lt;p&gt;窦文涛 陈丹青 刘索拉 徐累&lt;/p&gt;
+&lt;p&gt;第十二集 “畸恋：哪种恋爱算变态”&lt;/p&gt;
+&lt;p&gt;窦文涛 曹星原 刘炎焱 徐累&lt;/p&gt;
+&lt;p&gt;第十三集 “特别怕死怎么破”&lt;/p&gt;
+&lt;p&gt;窦文涛 刘索拉 陈丹青 徐累&lt;/p&gt;
+&lt;p&gt;第十四集 ““文青&quot;有病 你有药吗”&lt;/p&gt;
+&lt;p&gt;窦文涛 梁文道 蒋方舟 马未都&lt;/p&gt;
+&lt;p&gt;第十五集 “裸条：裸贷肉偿 女学生的节操为啥碎一地”&lt;/p&gt;
+&lt;p&gt;窦文涛 潘采夫 孟广美 马未都&lt;/p&gt;
+&lt;p&gt;第十六集 “江湖：王朔 冯小刚的电影圈”&lt;/p&gt;
+&lt;p&gt;窦文涛 潘采夫 孟广美 马未都&lt;/p&gt;
+&lt;p&gt;第十七集 “相亲：相亲能有多奇葩”&lt;/p&gt;
+&lt;p&gt;窦文涛 梁文道 蒋方舟 马未都&lt;/p&gt;
+&lt;p&gt;第十八集 “逆袭：老男孩的《小苹果》怎么火了”&lt;/p&gt;
+&lt;p&gt;窦文涛 马未都 梁文道 肖央&lt;/p&gt;
+&lt;p&gt;第十九集 “星座：你被星座&quot;绑架&quot;了吗”&lt;/p&gt;
+&lt;p&gt;窦文涛 曹判答 梁文道 孟广美&lt;/p&gt;
+&lt;p&gt;第二十集 “嗜酒：为什么喝为什么醉”&lt;/p&gt;
+&lt;p&gt;窦文涛 丁学良 梁文道 马家辉&lt;/p&gt;
+&lt;p&gt;第二十一集 “缺钱：为什么感觉越来越穷”&lt;/p&gt;
+&lt;p&gt;窦文涛 马家辉 梁文道 丁学良&lt;/p&gt;
+&lt;p&gt;第二十二集 “大学：谁的青春不迷茫”&lt;/p&gt;
+&lt;p&gt;窦文涛 刘树勇 梁文道 刘硕&lt;/p&gt;
+&lt;p&gt;第二十三集 “饭局：如何成为饭局达人&lt;/p&gt;
+&lt;p&gt;窦文涛 梁文道 蒋方舟 陈晓卿&lt;/p&gt;
+&lt;p&gt;第二十四集 “人工智能时代还要回家过年吗”&lt;/p&gt;
+&lt;p&gt;窦文涛 吴晓波 蒋方舟 梁文道&lt;/p&gt;
+</content:encoded></item><item><title>蝴蝶自在</title><link>https://www.199105.xyz/posts/%E8%9D%B4%E8%9D%B6%E8%87%AA%E5%9C%A8/</link><guid isPermaLink="true">https://www.199105.xyz/posts/%E8%9D%B4%E8%9D%B6%E8%87%AA%E5%9C%A8/</guid><description>《蝴蝶自在(萍踪侠影片尾曲)》词：梁芒曲：马上又蝴蝶多愉快，飞进秋风中双双对对；蝴蝶多愉快，刀光剑影中来来回回；我在你回头时飞走，剩下残缺的海誓山盟；直等到风把心蚀空，变成了蛹。花顺着水流，无止又无休；花顺着水流，听琵琶…</description><pubDate>Tue, 12 Mar 2024 00:00:00 GMT</pubDate><content:encoded>&lt;p&gt;《蝴蝶自在 (萍踪侠影片尾曲)》&lt;/p&gt;
+&lt;p&gt;词 ：梁 芒
+曲 ：马上又&lt;/p&gt;
+&lt;p&gt;蝴蝶多愉快，飞进秋风中双双对对；
+蝴蝶多愉快，刀光剑影中来来回回；
+我在你回头时飞走，剩下残缺的海誓山盟；
+直等到风把心蚀空，变成了蛹。
+花顺着水流，无止又无休；
+花顺着水流，听琵琶独奏。
+那变成了翅膀的手，怎么难以挥走爱恨情愁。
+梦里飞来，恩恩爱爱；
+梦醒离开，欢乐不在；
+只留眼神，谁的眼神；
+思念空白，望着天外；
+梦里飞来，恩恩爱爱；
+梦醒离开，欢乐不在；
+只留眼神，谁的眼神；
+思念空白，望着天外。
+等待…… 梦里飞来，恩恩爱爱；
+梦醒离开，欢乐不在；
+只留眼神，谁的眼神；
+思念空白，望着天外。&lt;/p&gt;
+</content:encoded></item><item><title>金·凯瑞和安迪·考夫曼：超越伟大</title><link>https://www.199105.xyz/posts/%E9%87%91%E5%87%AF%E7%91%9E%E5%92%8C%E5%AE%89%E8%BF%AA%E8%80%83%E5%A4%AB%E6%9B%BC%E8%B6%85%E8%B6%8A%E4%BC%9F%E5%A4%A7/</link><guid isPermaLink="true">https://www.199105.xyz/posts/%E9%87%91%E5%87%AF%E7%91%9E%E5%92%8C%E5%AE%89%E8%BF%AA%E8%80%83%E5%A4%AB%E6%9B%BC%E8%B6%85%E8%B6%8A%E4%BC%9F%E5%A4%A7/</guid><description>我心目中喜剧演员天平的两端，有两个美国人，一个是伍迪艾伦，一个是金凯瑞（承认吧，对你来说加拿大和美国没有区别）都是单口喜剧出生的两人，基本没有共同点：一个絮絮叨叨，一个上窜下跳；一个知识分子模样，一个戏团小丑面孔；一个往…</description><pubDate>Sun, 10 Mar 2024 00:00:00 GMT</pubDate><content:encoded>&lt;p&gt;我心目中喜剧演员天平的两端，有两个美国人，一个是伍迪艾伦，一个是金凯瑞（承认吧，对你来说加拿大和美国没有区别）都是单口喜剧出生的两人，基本没有共同点：一个絮絮叨叨，一个上窜下跳；一个知识分子模样，一个戏团小丑面孔；一个往里钻，一个向外拱。 但两人内心的焦虑相似，或者说，喜剧演员们的焦虑都是相似的：如何让大家喜欢我？为了让大家注目我，我应该是什么形象？伍迪很早就明白了这回事，所以他在台前渐渐转到幕后，这个接近天才的犹太小个子，知道自己不可能取悦所有人。而同样少年时期就步入社会，进入娱乐圈打拼的金凯瑞，用了更长的时间去参透这一点。快来爱我这四个字嵌在他的每条皱纹里。从某种意义上说，伍迪比金要好理解得多，看伍迪的电影，你需要抓住他的新奥尔良爵士一般不疾不徐又兴致骤起的调性，主题可能是诗意的，荒诞的，存在主义的，但终究是滑稽的。而金的电影，就像他的偶像安迪考夫曼一样，表演的核心只有一点，那就是表演。用我老家的话讲，金和安迪，都是极其爱演的人：人来疯。一旦周围没人，很容易陷入一种无错和茫然中，他们渴望独处，却只能在别人面前才能表演自己。英国单口喜剧演员和喜剧作家吉米·卡尔说，“单口喜剧是一种人格紊乱，而我们以此为生。”金·凯瑞在大热前差不多经历了十五年的单口喜剧生涯，他并不是一个以讲笑话见长的喜剧演员，老天爷赏饭，金依靠的更多是修长灵活的躯体和俊俏的面孔做出的各种丑相。当然，还有他令人心碎的表演。喜剧演员表演永恒的悲剧性在于，他们极其渴望获得观众的爱，但观众无法给予爱，之能给予笑声。笑是距离理解最遥远的行为，是一种共同的激情，当我们大笑的时候，我们自己并不存在，喜剧演员们向空无一物的地方索爱，注定得不到半点回应。我们的朋友尼采早在《查拉图斯特拉如是说》里如是说：“没有牧者了，也没有人——人变了，容光焕发，放声大笑。再没有一个世人，会因为笑而为他人所笑！哦，我的兄弟们，我听到一阵笑声，非人的笑声。”所以金·凯瑞在《月亮上的男人》拍完后和安迪、托尼彻底分别了，他又做回了“金”，又回到了属于自己的心碎当中，艺术家杜尚说自己“活着、呼吸，甚于喜欢工作，因此活着可以是我的艺术”，五十五岁的金·凯瑞在放弃成为“金”之后认识到了这一点，这个年少离家打拼，以取悦他人来获得自我认同的表演天才，在灵修、冥想和绘画中明白，原来那个“自我”，是不存在的。人只有在什么都不需要明白的时候才能明白一切，金·凯瑞是不存在的，他决定让人们忘却烦恼的那刻起，就成为孤独的实体，一个唯一的活人，面对轻烟般的笑声。神似耶稣的金·凯瑞对着镜头低语，“我好奇要是我打算成为耶稣会怎么样”，说完他端起茶杯，那双天真又淘气的眼睛躲在眉毛下忡忡地望向一片虚无 —-转豆瓣用户影评&lt;/p&gt;
+</content:encoded></item><item><title>webdav备份数据到云盘</title><link>https://www.199105.xyz/posts/webdav%E5%A4%87%E4%BB%BD%E6%95%B0%E6%8D%AE%E5%88%B0%E4%BA%91%E7%9B%98/</link><guid isPermaLink="true">https://www.199105.xyz/posts/webdav%E5%A4%87%E4%BB%BD%E6%95%B0%E6%8D%AE%E5%88%B0%E4%BA%91%E7%9B%98/</guid><description>安装reclonefallbackcurlhttps://rclone.org/install.shsudobash配置reclone链接webdavfallback注意选择webdav(52)7othersserver…</description><pubDate>Fri, 08 Mar 2024 00:00:00 GMT</pubDate><content:encoded>&lt;h2&gt;安装reclone&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;
+curl https://rclone.org/install.sh | sudo bash
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h2&gt;配置reclone链接webdav&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;
+ # 注意选择webdav (52)---- 7 others server https://xxx/dav (alist里新建一个用户，给定指定的目录)
+rclone config
+
+#配置完后进行测试，文件名太多了，还是文件夹方式列出
+
+rclone lsd 新建的云盘名:/
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h2&gt;备份脚本&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;
+#!/bin/bash
+
+# 要备份的本地目录
+src=&quot;/root/需要打包的文件目录&quot;
+
+# WebDAV 远程目录
+dest=&quot;yunpan:/目标目录&quot;
+
+# 获取当前日期和时间作为时间戳
+timestamp=$(date +%Y%m%d%H%M%S)
+
+# 创建带时间戳的压缩包
+tar -czf backup_$timestamp.tar.gz $src
+
+# 上传到 WebDAV
+rclone copy backup_$timestamp.tar.gz $dest
+
+# 删除本地压缩包
+rm backup_$timestamp.tar.gz
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h2&gt;定时任务&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;crontab -e&lt;/li&gt;
+&lt;/ul&gt;
+&lt;pre&gt;&lt;code&gt;
+# 每隔2个小时自动跑一次脚本
+0 */2 * * * /root/备份脚本.sh
+&lt;/code&gt;&lt;/pre&gt;
+&lt;blockquote&gt;
+&lt;blockquote&gt;
+&lt;p&gt;PS nginx 或者cloudflare 都有附件上传的默认大小控制，大部分是100M 所以有的时候还要设置下 client_max_body_size 50M;&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;/blockquote&gt;
+</content:encoded></item><item><title>瀑布流随笔</title><link>https://www.199105.xyz/posts/%E7%80%91%E5%B8%83%E6%B5%81%E9%9A%8F%E7%AC%94/</link><guid isPermaLink="true">https://www.199105.xyz/posts/%E7%80%91%E5%B8%83%E6%B5%81%E9%9A%8F%E7%AC%94/</guid><description>hugoshortCut瀑布流layouts\shortcodes中新建eassy.htmlgdscript3&lt;scriptsrc=“https://cdnjs.cloudflare.com/ajax/libs/maso…</description><pubDate>Thu, 25 Jan 2024 00:00:00 GMT</pubDate><content:encoded>&lt;p&gt;hugo shortCut 瀑布流&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;layouts\shortcodes&lt;/code&gt; 中新建eassy.html&lt;/li&gt;
+&lt;/ul&gt;
+&lt;pre&gt;&lt;code&gt;
+&amp;lt;script src=&quot;https://cdnjs.cloudflare.com/ajax/libs/masonry/4.2.2/masonry.pkgd.min.js&quot;&amp;gt;&amp;lt;/script&amp;gt;
+
+// 在页面加载完成后运行 Masonry
+  document.addEventListener(&apos;DOMContentLoaded&apos;, function() {
+    var masonry = new Masonry(&apos;#masonry-container&apos;, {
+      itemSelector: &apos;.message-box&apos;,
+      columnWidth: &apos;.message-box&apos;,
+      gutter: 20,
+    });
+  });
+&lt;/code&gt;&lt;/pre&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;assets\css\extended\blank.css&lt;/code&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;pre&gt;&lt;code&gt;
+.messages-container {
+	display: grid;
+	grid-template-columns: repeat(auto-fill,minmax(300px, 1fr));
+	gap: 20px;
+
+}
+
+.message-box {
+  display: inline-block;
+  max-width: 100%;
+  width: 30%;
+  padding: 17px;
+  border-radius:50px;
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+  background-color: #fff;
+  transition: box-shadow 0.3s;
+  margin-bottom: 20px;
+}
+
+.dark .message-box {
+  background-color: #2e2e33;
+  color: #fff;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.1);
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;ul&gt;
+&lt;li&gt;移动设备适配
+&lt;ul&gt;
+&lt;li&gt;在head里加入&lt;/li&gt;
+&lt;/ul&gt;
+&lt;/li&gt;
+&lt;/ul&gt;
+&lt;pre&gt;&lt;code&gt;
+&amp;lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no&quot;&amp;gt;
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;css中&lt;code&gt;@media screen and (max-width: 600px) {&lt;/code&gt; 不在最下方不会生效。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;
+ .message-box {
+		display: inline-block;
+		width: 100%;/* 一直没生效，因为@media screen没有放在最下面，有先后顺序的  */
+		padding: 10px;
+		border-radius:40px;
+		box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+		background-color: #fff;
+		transition: box-shadow 0.3s;
+		margin-bottom: 20px;
+
+ .messages-container {
+		grid-template-columns:  1fr ;
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;ul&gt;
+&lt;li&gt;hugo.yaml 中开启渲染html&lt;/li&gt;
+&lt;/ul&gt;
+&lt;pre&gt;&lt;code&gt;
+markup:
+  goldmark:
+    renderer:
+      unsafe: true
+&lt;/code&gt;&lt;/pre&gt;
+&lt;ul&gt;
+&lt;li&gt;md文件里引用shortCut &lt;img src=&quot;https://images.weserv.nl/?url=https://raw.githubusercontent.com/jacktom12/blogpic3/main/2024/01/25/waterfall-essays-1.png&quot; alt=&quot;《瀑布流随笔》配图 1&quot; /&gt;&lt;/li&gt;
+&lt;/ul&gt;
+</content:encoded></item><item><title>docker安装wordPress</title><link>https://www.199105.xyz/posts/docker%E5%AE%89%E8%A3%85wordpress/</link><guid isPermaLink="true">https://www.199105.xyz/posts/docker%E5%AE%89%E8%A3%85wordpress/</guid><description>今天看到一个记录豆瓣观影数据的网页很好看，发现是wordPress的插件，下来看看。软件安装wordPress安装gdscript3dockercontainerrun\d\p8080:80\rm\namewordpre…</description><pubDate>Mon, 22 Jan 2024 00:00:00 GMT</pubDate><content:encoded>&lt;p&gt;今天看到一个记录豆瓣观影数据的网页很好看，发现是wordPress的插件，下来看看。&lt;/p&gt;
+&lt;h2&gt;软件安装&lt;/h2&gt;
+&lt;h3&gt;wordPress安装&lt;/h3&gt;
+&lt;pre&gt;&lt;code&gt;
+docker container run \
+  -d \
+  -p 8080:80 \
+  --rm \
+  --name wordpress \
+  --env WORDPRESS_DB_PASSWORD=123456 \
+  --link wordpressdb:mysql \
+  --volume &quot;$PWD/wordpress&quot;:/var/www/html \
+  wordpress
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h3&gt;mysql安装&lt;/h3&gt;
+&lt;pre&gt;&lt;code&gt;
+docker container run \
+  -d \
+  --rm \
+  --name wordpressdb \
+  --env MYSQL_ROOT_PASSWORD=123456 \
+  --env MYSQL_DATABASE=wordpress \
+  mysql:5.7
+&lt;/code&gt;&lt;/pre&gt;
+&lt;ul&gt;
+&lt;li&gt;格式化输出容器以及端口，确认映射端口没错&lt;/li&gt;
+&lt;/ul&gt;
+&lt;pre&gt;&lt;code&gt;
+docker container ls --format &quot;table {{.ID}}\t{{.Names}}\t{{.Image}}\t{{.Ports}}&quot;
+
+docker ps --format &quot;table {{.ID}}\t{{.Names}}\t{{.Image}}\t{{.Status}}&quot;
+
+# 对已经部署好的容器可以进行快照备份以后换虚拟机可以无痛迁移
+docker ps --format &quot;table {{.ID}}\t{{.Names}}\t{{.Image}}&quot;
+docker commit -p 46218031da14 wordpress-backup-20240123
+docker images --format &quot;table {{.Repository}}\t{{.ID}}\t{{.Tag}}\t{{.Size}} &quot;
+docker save -o ~/wordpress-backup-20240123.tar.gz wordpress-backup-20240123
+
+docker load -i ~/wordpress-backup-20240123.tar.gz
+docker images
+docker run -d -p 80:80 wordpress-backup-20240123`
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h2&gt;配置wordPress&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;插件作者有个搭配的主题，所以直接下那个主题 &lt;code&gt;https://github.com/bigfa/Farallon&lt;/code&gt; 在控制台添加一个页面里面添加插件提供的段代码&lt;/li&gt;
+&lt;/ul&gt;
+&lt;pre&gt;&lt;code&gt;
+[wpd types=movie,book style=card]
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;img src=&quot;https://images.weserv.nl/?url=https://raw.githubusercontent.com/jacktom12/blogpic3/main/2024/01/22/docker-wordpress-1.png&quot; alt=&quot;《docker安装wordPress》配图 1&quot; /&gt;&lt;/p&gt;
+&lt;p&gt;把刚添加的页面放到主页上，并且可以在主题设置中把首页其他的元素都删除掉，只要这一个页面。&lt;/p&gt;
+&lt;h2&gt;nginx反代理&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;nginx安装在docker外，而且还有其他的应用，所以还是采用新建一个配置文件，进行反代理设置。&lt;/li&gt;
+&lt;li&gt;同时在wordPress中设置好网站的https地址，否则会导致一直自动跳转加端口号，导致Https失败。&lt;/li&gt;
+&lt;li&gt;&lt;img src=&quot;https://images.weserv.nl/?url=https://raw.githubusercontent.com/jacktom12/blogpic3/main/2024/01/22/docker-wordpress-2.png&quot; alt=&quot;《docker安装wordPress》配图 2&quot; /&gt;&lt;/li&gt;
+&lt;/ul&gt;
 </content:encoded></item><item><title>日本电影旬报年度十佳</title><link>https://www.199105.xyz/posts/%E6%97%A5%E6%9C%AC%E7%94%B5%E5%BD%B1%E6%97%AC%E6%8A%A5%E5%B9%B4%E5%BA%A6%E5%8D%81%E4%BD%B3/</link><guid isPermaLink="true">https://www.199105.xyz/posts/%E6%97%A5%E6%9C%AC%E7%94%B5%E5%BD%B1%E6%97%AC%E6%8A%A5%E5%B9%B4%E5%BA%A6%E5%8D%81%E4%BD%B3/</guid><description>贾玲肯定看了这个</description><pubDate>Sun, 21 Jan 2024 05:57:23 GMT</pubDate><content:encoded>&lt;h3&gt;2022&lt;/h3&gt;
 &lt;ol&gt;
 &lt;li&gt;《惠子，凝视》三宅唱&lt;/li&gt;
@@ -2317,4 +3056,90 @@ ${body ? &quot;\n&quot; + body : &quot;&quot;}
 &lt;li&gt;《鸫》市川准&lt;/li&gt;
 &lt;li&gt;《洁白的手》神山征二郎&lt;/li&gt;
 &lt;/ol&gt;
+</content:encoded></item><item><title>3种方式添加hugo主题</title><link>https://www.199105.xyz/posts/3%E7%A7%8D%E6%96%B9%E5%BC%8F%E6%B7%BB%E5%8A%A0hugo%E4%B8%BB%E9%A2%98/</link><guid isPermaLink="true">https://www.199105.xyz/posts/3%E7%A7%8D%E6%96%B9%E5%BC%8F%E6%B7%BB%E5%8A%A0hugo%E4%B8%BB%E9%A2%98/</guid><description>InstallNewsroomThemeNote:Newsroomusesisstyledinsass.Thefore,hugoextendedversionmustbeinstalledonyoursystem.Opt…</description><pubDate>Sun, 21 Jan 2024 00:00:00 GMT</pubDate><content:encoded>&lt;h2&gt;Install Newsroom Theme&lt;/h2&gt;
+&lt;p&gt;&lt;strong&gt;Note:&lt;/strong&gt; Newsroom uses is styled in sass. Thefore, &lt;strong&gt;hugo-extended version&lt;/strong&gt; must be installed on your system.&lt;/p&gt;
+&lt;h3&gt;Option 1: Add Newsroom as a git submodule&lt;/h3&gt;
+&lt;p&gt;Add this theme as a Git submodule inside your Hugo site folder:&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;
+git submodule add https://github.com/onweru/newsroom.git themes/newsroom
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h3&gt;Option 2: Add Newsroom as a hugo module &lt;strong&gt;(Recommended)&lt;/strong&gt;&lt;/h3&gt;
+&lt;p&gt;In your config.toml file, set &lt;code&gt;theme&lt;/code&gt; field value as follows&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;
+theme = [&quot;github.com/onweru/newsroom&quot;]
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;Then run&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;
+hugo mod init yourWebsiteName &amp;amp;&amp;amp; hugo mod get -u .
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h3&gt;Option 3: Install Newsroom into your theme directory &lt;strong&gt;(Least diserable)&lt;/strong&gt;&lt;/h3&gt;
+&lt;p&gt;From the root of your Hugo website run:&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;
+git clone https://github.com/onweru/newsroom themes/newsroom
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;In your config.toml file, set &lt;code&gt;theme&lt;/code&gt; field value as follows&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;
+theme = &quot;newsroom&quot;
+&lt;/code&gt;&lt;/pre&gt;
+</content:encoded></item><item><title>快速写博客流程</title><link>https://www.199105.xyz/posts/%E5%BF%AB%E9%80%9F%E5%86%99%E5%8D%9A%E5%AE%A2%E6%B5%81%E7%A8%8B/</link><guid isPermaLink="true">https://www.199105.xyz/posts/%E5%BF%AB%E9%80%9F%E5%86%99%E5%8D%9A%E5%AE%A2%E6%B5%81%E7%A8%8B/</guid><description>hugo配置主要在hugo博客的根目录新建两个文件夹一个用来存储obsidian需要用到的模板文件default.md，一个用来存放新建宏的时候用到的JS文件，用来获取弹窗输入的文本标题，进行每次新建一个模板预设好的md…</description><pubDate>Sun, 21 Jan 2024 00:00:00 GMT</pubDate><content:encoded>&lt;h2&gt;hugo 配置&lt;/h2&gt;
+&lt;p&gt;主要在hugo博客的根目录新建两个文件夹一个用来存储obsidian需要用到的模板文件default.md，一个用来存放新建宏的时候用到的JS文件，用来获取弹窗输入的文本标题，进行每次新建一个模板预设好的md文件，并且每个文件在一个独立的文件夹，到时候可以设置文章缩略图，在这个hugo主题blowfish上的有效。&lt;/p&gt;
+&lt;h3&gt;default.md&lt;/h3&gt;
+&lt;pre&gt;&lt;code&gt;
++++
+title = &apos;{{VALUE:articleTitle}}&apos;
+date = {{VALUE:articleTimestamp}}
+draft = false
+showReadingTime =  true
+tags = [ &quot;&quot; ]
+categories = [&quot;{{VALUE:articleCategory}}&quot;]
++++
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h3&gt;create_new_post.js&lt;/h3&gt;
+&lt;pre&gt;&lt;code&gt;
+module.exports = async (params) =&amp;gt; {
+	QuickAdd = params;
+	const title = await QuickAdd.quickAddApi.inputPrompt(&quot;博客标题&quot;);
+	const category = await QuickAdd.quickAddApi.checkboxPrompt([&quot;计算机&quot;, &quot;随笔&quot;, &quot;娱乐&quot;], [&quot;计算机&quot;]);
+	 QuickAdd.variables[&quot;articleTitle&quot;] = title;
+	 QuickAdd.variables[&quot;articleCategory&quot;] = category;
+	  QuickAdd.variables[&quot;articleTimestamp&quot;] = QuickAdd.quickAddApi.date.now(&apos;YYYY-MM-DDTHH:mm:ssZ&apos;);
+ console.log(QuickAdd.variables);
+};
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h2&gt;obsidian 设置&lt;/h2&gt;
+&lt;h3&gt;新建宏macro&lt;/h3&gt;
+&lt;p&gt;&lt;img src=&quot;https://images.weserv.nl/?url=https://raw.githubusercontent.com/jacktom12/blogpic3/main/2024/01/21/fast-blog-workflow-1.png&quot; alt=&quot;《快速写博客流程》配图 1&quot; /&gt;&lt;/p&gt;
+&lt;p&gt;&lt;img src=&quot;https://images.weserv.nl/?url=https://raw.githubusercontent.com/jacktom12/blogpic3/main/2024/01/21/fast-blog-workflow-2.png&quot; alt=&quot;《快速写博客流程》配图 2&quot; /&gt;&lt;/p&gt;
+&lt;h3&gt;设置template&lt;/h3&gt;
+&lt;p&gt;&lt;img src=&quot;https://images.weserv.nl/?url=https://raw.githubusercontent.com/jacktom12/blogpic3/main/2024/01/21/fast-blog-workflow-3.png&quot; alt=&quot;《快速写博客流程》配图 3&quot; /&gt;&lt;/p&gt;
+&lt;hr /&gt;
+&lt;p&gt;&lt;code&gt;最后可以设置下快捷键，就比较方便，不用每次都用hugo new命令了&lt;/code&gt;&lt;/p&gt;
+&lt;p&gt;&lt;img src=&quot;https://images.weserv.nl/?url=https://raw.githubusercontent.com/jacktom12/blogpic3/main/2024/01/21/fast-blog-workflow-4.png&quot; alt=&quot;《快速写博客流程》配图 4&quot; /&gt;&lt;/p&gt;
+&lt;p&gt;&lt;img src=&quot;https://images.weserv.nl/?url=https://raw.githubusercontent.com/jacktom12/blogpic3/main/2024/01/21/fast-blog-workflow-5.png&quot; alt=&quot;《快速写博客流程》配图 5&quot; /&gt;&lt;/p&gt;
+&lt;p&gt;&lt;img src=&quot;https://images.weserv.nl/?url=https://raw.githubusercontent.com/jacktom12/blogpic3/main/2024/01/21/fast-blog-workflow-6.png&quot; alt=&quot;《快速写博客流程》配图 6&quot; /&gt;&lt;/p&gt;
+&lt;h3&gt;image auto upload插件&lt;/h3&gt;
+&lt;pre&gt;&lt;code&gt;PicGo软件把图片上传到图床后，直接在文章里进行粘贴外链图片地址。
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;img src=&quot;https://images.weserv.nl/?url=https://raw.githubusercontent.com/jacktom12/blogpic3/main/2024/01/21/fast-blog-workflow-7.png&quot; alt=&quot;《快速写博客流程》配图 7&quot; /&gt;&lt;/p&gt;
+&lt;h2&gt;picGo 设置&lt;/h2&gt;
+&lt;p&gt;&lt;code&gt;下载地址 https://github.com/Molunerfinn/PicGo/releases&lt;/code&gt;&lt;/p&gt;
+&lt;p&gt;&lt;img src=&quot;https://images.weserv.nl/?url=https://raw.githubusercontent.com/jacktom12/blogpic3/main/2024/01/21/fast-blog-workflow-8.png&quot; alt=&quot;《快速写博客流程》配图 8&quot; /&gt;&lt;/p&gt;
+&lt;p&gt;&lt;code&gt;https://cdn.jsdelivr.net/gh/[github用户名]/[仓库名]@main&lt;/code&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;cdn.jsdelivr.net进行加速。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;hr /&gt;
+&lt;p&gt;&lt;code&gt;最近又看到几个好玩的主题啊，好看的东西永远是没得到的哈哈。&lt;/code&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a href=&quot;https://irithys.com/hugo-migrate-ghost/&quot;&gt;https://irithys.com/hugo-migrate-ghost/&lt;/a&gt; ghost新主题&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://immmmm.com/&quot;&gt;https://immmmm.com/&lt;/a&gt; hugo的一个hello friend主题&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://blog.zhheo.com/&quot;&gt;https://blog.zhheo.com/&lt;/a&gt; 魔改的hexo主题，好看&lt;/li&gt;
+&lt;/ul&gt;
+</content:encoded></item><item><title>《随风而逝》阿巴斯</title><link>https://www.199105.xyz/posts/%E9%9A%8F%E9%A3%8E%E8%80%8C%E9%80%9D--%E9%98%BF%E5%B7%B4%E6%96%AF/</link><guid isPermaLink="true">https://www.199105.xyz/posts/%E9%9A%8F%E9%A3%8E%E8%80%8C%E9%80%9D--%E9%98%BF%E5%B7%B4%E6%96%AF/</guid><description>这样开车一天重复几趟上上下下，早就该知道那里信号不好，不如直接就在山顶上搭个帐篷呢哈哈，而且貌似每天最重要的就是接电话，跟小孩子聊天打探消息和花半天时间去买牛奶真的大可不必哈哈，真不如搭个帐篷，然后花点小钱，请那个孩子每…</description><pubDate>Sat, 20 Jan 2024 00:00:00 GMT</pubDate><content:encoded>&lt;p&gt;这样开车一天重复几趟上上下下，早就该知道那里信号不好，不如直接就在山顶上搭个帐篷呢哈哈，而且貌似每天最重要的就是接电话，跟小孩子聊天打探消息和花半天时间去买牛奶真的大可不必哈哈，真不如搭个帐篷，然后花点小钱，请那个孩子每天送点东西顺便打探下那个女的病情。&lt;/p&gt;
+&lt;p&gt;看到他每天瞎忙，到处自然熟，坐下不到三分钟，茶水没喝就动起来了，觉得他好焦虑啊。这样在这里住几天，真不如直接花点钱给村里那个孩子，教他怎么拍照片，然后回去，等老人去世了，叫他给他打个电话，然后叫他去拍一手资料，反正也没别人在这里，还怕自己的新闻被人抢掉吗？&lt;/p&gt;
+&lt;p&gt;哈哈。不过看上面一个影评，倒是写的很美，也让我感觉到了电影里的没注意到的美，不过这种叙事非常弱要靠自己大量脑部的电影，个人觉得有点像 走近科学社会记录片，也差不多这种镜头，只不过更加美一点。现在设备好了随便找个景，航拍下，也能有这种，就差一点没有诗&lt;/p&gt;
+&lt;hr /&gt;
+&lt;ul&gt;
+&lt;li&gt;最近一口气看了好几部 阿巴斯的电影，包括村庄三部曲《何处是我朋友的家》，《生生长流》，《橄榄树下的情人》 导演的作品不是用艺术天分狂想乡村，而是很平和的接近白描的展现乡土的生活切面，不做精加工的强调乡愁，童年之类的话题，而是制造一种很深度的临场感，看他的电影，彷佛就在那里生活了一段日子一般，让我想起了旅游也分攻略打卡网红地点和深度长时间游逛。者带来的后劲肯定是不一样的，前者只是像一道热菜，发完朋友圈，旅行结束就差不多没有热度了，后面的是已经形成了深层次的记忆。你很可能把重游都列上了下次旅行的日程，伊朗的农村好多山啊，麦浪，弯折的窄窄的泥巴路，小片的无人打理自然生成的小树林，民屋墙角随处可见的野花。空气一定很新鲜吧。我倒是不喜欢去揣摩里面多少的宗教意义，我只是觉得很美。&lt;/li&gt;
+&lt;/ul&gt;
 </content:encoded></item></channel></rss>
