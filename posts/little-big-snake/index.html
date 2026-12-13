@@ -184,13 +184,14 @@ if (document.readyState === 'loading') {
                     }
                 }
 
+                // 用事件委托，按钮还没解析出来时点的也算（脚本在 DOM 之前执行）
+                document.addEventListener("click", function (e) {
+                    var t = e.target;
+                    var btn = t && t.closest ? t.closest("#banner-shuffle") : null;
+                    if (btn) shuffle(btn);
+                });
+
                 function boot() {
-                    var btn = $("banner-shuffle");
-                    if (btn) {
-                        btn.addEventListener("click", function () {
-                            shuffle(btn);
-                        });
-                    }
                     if (stored && stored.url) paint(stored);
                 }
                 if (document.readyState === "loading") {
