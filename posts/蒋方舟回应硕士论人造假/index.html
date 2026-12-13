@@ -189,7 +189,13 @@ if (document.readyState === 'loading') {
                 // 换页（swup 替换内容）后把这次选的那张贴回去；没选过就什么都不做。
                 // 只用内存记住，不进 sessionStorage：整页重载（F5）一定回到默认壁纸。
                 function restore() {
-                    if (cur) paint(cur);
+                    if (!cur) return;
+                    paint(cur);
+                    // 兜底：换页那一瞬间新 DOM 可能还没挂上，稍后再补一次
+                    setTimeout(function () {
+                        var img = $("banner-random");
+                        if (img && !img.getAttribute("src") && cur) paint(cur);
+                    }, 400);
                 }
 
                 // 事件委托，只注册一次：脚本在 DOM 之前执行，按钮还没解析出来时点的也算
