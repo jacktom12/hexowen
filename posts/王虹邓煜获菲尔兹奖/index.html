@@ -89,8 +89,6 @@ if (document.readyState === 'loading') {
                 if (!wrap || !img) return;
 
                 var API = "https://api.199105.xyz/api/wallpaper";
-                var KEY = "banner_wall_id";
-                var big = "", small = "", smallRaw = "", painted = false, timer = 0;
 
                 function updateCredit(page) {
                     var c = document.getElementById("banner-credit");
@@ -100,43 +98,50 @@ if (document.readyState === 'loading') {
                     var label = c.querySelector("div");
                     if (label) label.textContent = "wallhaven.cc / 随机";
                 }
-                function paint(src, onFail) {
-                    img.onload = function () { painted = true; wrap.style.opacity = "1"; };
-                    img.onerror = function () { if (onFail) onFail(); };
-                    img.src = src;
-                }
-                // 缩略图很小，直连 wallhaven 最快；挂了再走 api 代理
-                function paintSmall() {
-                    if (smallRaw) paint(smallRaw, function () { paint(small); });
-                    else paint(small);
-                }
-                function upgrade() {
+
+                function apply(d) {
+                    updateCredit(d.page);
+                    // 内联脚本跑在 banner 之前，credit 元素可能还没解析出来，等 DOM 好了再补一次
+                    document.addEventListener("DOMContentLoaded", function () { updateCredit(d.page); }, { once: true });
+                    // 原图在后台加载，好了再换上去；加载期间先铺缩略图（几十 KB，很快）
                     var pre = new Image();
-                    pre.onload = function () {
-                        clearTimeout(timer);
-                        if (img.getAttribute("src") === big) { painted = true; wrap.style.opacity = "1"; }
-                        else if (painted) img.src = big;
-                        else paint(big);
+                    pre.onload = function () { img.src = d.url; };
+                    pre.src = d.url;
+
+                    img.onload = function () { wrap.style.opacity = "1"; };
+                    img.onerror = function () {
+                        if (d.thumbRaw) {
+                            img.onerror = function () { if (d.thumb) img.src = d.thumb; };
+                            img.src = d.thumbRaw;
+                        } else if (d.thumb) {
+                            img.src = d.thumb;
+                        }
                     };
-                    pre.onerror = function () {
-                        clearTimeout(timer);
-                        if (!painted) paintSmall();
-                    };
-                    pre.src = big;
+                    img.src = d.thumbRaw || d.thumb;
+                }
+
+                // 只有「整页刷新」才换壁纸：翻页、点进文章都沿用同一张，接口一次页面只打一次
+                var KEY = "banner_wall";
+                var navType = "navigate";
+                try {
+                    var nav = performance.getEntriesByType("navigation")[0];
+                    if (nav && nav.type) navType = nav.type;
+                } catch (e) {}
+
+                var stored = null;
+                try { stored = JSON.parse(sessionStorage.getItem(KEY) || "null"); } catch (e) {}
+
+                if (navType !== "reload" && stored && stored.url) {
+                    apply(stored);
+                    return;
                 }
 
                 fetch(API, { mode: "cors", cache: "no-store" })
                     .then(function (r) { return r.ok ? r.json() : null; })
                     .then(function (d) {
                         if (!d || !d.ok || !d.url) return;
-                        var last = "";
-                        try { last = sessionStorage.getItem(KEY) || ""; } catch (e) {}
-                        try { sessionStorage.setItem(KEY, d.id); } catch (e) {}
-                        if (d.id === last) return; // 这次跟上次同一张，就别换了
-                        big = d.url; small = d.thumb; smallRaw = d.thumbRaw || "";
-                        updateCredit(d.page);
-                        timer = setTimeout(function () { if (!painted) paintSmall(); }, 1200);
-                        upgrade();
+                        try { sessionStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {}
+                        apply(d);
                     })
                     .catch(function () {});
             })();
