@@ -84,11 +84,8 @@ if (document.readyState === 'loading') {
 }
 })();</script> </div> </div>  <div id="banner-wrapper" class="absolute z-10 w-full transition duration-700 overflow-hidden" style="top: -30vh"> <div id="banner" class="object-cover h-full transition duration-700 opacity-0 scale-105 overflow-hidden relative"> <div class="transition absolute inset-0 dark:bg-black/10 bg-opacity-50 pointer-events-none"></div>  <img src="/banner.webp" alt="Banner image of the blog" class="w-full h-full object-cover" style="object-position: center">   <div id="banner-random-wrap" class="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-700"> <img id="banner-random" alt="" aria-hidden="true" decoding="async" class="h-full w-full object-cover" style="object-position: center"> <div class="absolute inset-0 dark:bg-black/10"></div> </div>  <script>
             (function () {
-                var wrap = document.getElementById("banner-random-wrap");
-                var img = document.getElementById("banner-random");
-                if (!wrap || !img) return;
-
                 var API = "https://api.199105.xyz/api/wallpaper";
+                var KEY = "banner_wall";
 
                 function updateCredit(page) {
                     var c = document.getElementById("banner-credit");
@@ -100,9 +97,10 @@ if (document.readyState === 'loading') {
                 }
 
                 function apply(d) {
+                    var wrap = document.getElementById("banner-random-wrap");
+                    var img = document.getElementById("banner-random");
+                    if (!wrap || !img) return;
                     updateCredit(d.page);
-                    // 内联脚本跑在 banner 之前，credit 元素可能还没解析出来，等 DOM 好了再补一次
-                    document.addEventListener("DOMContentLoaded", function () { updateCredit(d.page); }, { once: true });
                     // 原图在后台加载，好了再换上去；加载期间先铺缩略图（几十 KB，很快）
                     var pre = new Image();
                     pre.onload = function () { img.src = d.url; };
@@ -121,7 +119,6 @@ if (document.readyState === 'loading') {
                 }
 
                 // 只有「整页刷新」才换壁纸：翻页、点进文章都沿用同一张，接口一次页面只打一次
-                var KEY = "banner_wall";
                 var navType = "navigate";
                 try {
                     var nav = performance.getEntriesByType("navigation")[0];
@@ -131,19 +128,29 @@ if (document.readyState === 'loading') {
                 var stored = null;
                 try { stored = JSON.parse(sessionStorage.getItem(KEY) || "null"); } catch (e) {}
 
+                var ready;
                 if (navType !== "reload" && stored && stored.url) {
-                    apply(stored);
-                    return;
+                    ready = Promise.resolve(stored);
+                } else {
+                    // 这段脚本会被提到文档前部，取图可以立刻开始，等 DOM 好了再挂上去
+                    ready = fetch(API, { mode: "cors", cache: "no-store" })
+                        .then(function (r) { return r.ok ? r.json() : null; })
+                        .then(function (d) {
+                            if (!d || !d.ok || !d.url) return null;
+                            try { sessionStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {}
+                            return d;
+                        })
+                        .catch(function () { return null; });
                 }
 
-                fetch(API, { mode: "cors", cache: "no-store" })
-                    .then(function (r) { return r.ok ? r.json() : null; })
-                    .then(function (d) {
-                        if (!d || !d.ok || !d.url) return;
-                        try { sessionStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {}
-                        apply(d);
-                    })
-                    .catch(function () {});
+                function boot() {
+                    ready.then(function (d) { if (d) apply(d); });
+                }
+                if (document.readyState === "loading") {
+                    document.addEventListener("DOMContentLoaded", boot, { once: true });
+                } else {
+                    boot();
+                }
             })();
         </script>  </div> </div> <div class="absolute w-full z-30 pointer-events-none" style="top: calc(35vh - 3.5rem)"> <!-- The pointer-events-none here prevent blocking the click event of the TOC --> <div class="relative max-w-[var(--page-width)] mx-auto pointer-events-auto"> <div id="main-grid" class="transition duration-700 w-full left-0 right-0 grid grid-cols-[17.5rem_auto] grid-rows-[auto_1fr_auto] lg:grid-rows-[auto]
     mx-auto gap-4 px-0 md:px-4"> <!-- Banner image credit --> <a href="https://wallhaven.cc/w/6l7d6q" id="banner-credit" target="_blank" rel="noopener" aria-label="Visit image source" class="group onload-animation transition-all absolute flex justify-center items-center rounded-full px-3 right-4 -top-[3.25rem] bg-black/60 hover:bg-black/70 h-9 hover:pr-9 active:bg-black/80"> <svg width="1em" height="1em" class="text-white/75 text-[1.25rem] mr-1" data-icon="material-symbols:copyright-outline-rounded">   <symbol id="ai:material-symbols:copyright-outline-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M12 22q-2.075 0-3.9-.788t-3.175-2.137T2.788 15.9T2 12t.788-3.9t2.137-3.175T8.1 2.788T12 2t3.9.788t3.175 2.137T21.213 8.1T22 12t-.788 3.9t-2.137 3.175t-3.175 2.138T12 22m0-2q3.35 0 5.675-2.325T20 12t-2.325-5.675T12 4T6.325 6.325T4 12t2.325 5.675T12 20m-2-4h4q.425 0 .713-.288T15 15v-1q0-.425-.288-.712T14 13t-.712.288T13 14h-2v-4h2q0 .425.288.713T14 11t.713-.288T15 10V9q0-.425-.288-.712T14 8h-4q-.425 0-.712.288T9 9v6q0 .425.288.713T10 16"/></symbol><use href="#ai:material-symbols:copyright-outline-rounded"></use>  </svg> <div class="text-white/75 text-xs">wallhaven.cc / Artix</div> <svg width="1em" height="1em" class="transition absolute text-[oklch(0.75_0.14_var(--hue))] right-4 text-[0.75rem] opacity-0 group-hover:opacity-100" data-icon="fa6-solid:arrow-up-right-from-square">   <symbol id="ai:fa6-solid:arrow-up-right-from-square" viewBox="0 0 512 512"><path fill="currentColor" d="M320 0c-17.7 0-32 14.3-32 32s14.3 32 32 32h82.7L201.4 265.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L448 109.3V192c0 17.7 14.3 32 32 32s32-14.3 32-32V32c0-17.7-14.3-32-32-32zM80 32C35.8 32 0 67.8 0 112v320c0 44.2 35.8 80 80 80h320c44.2 0 80-35.8 80-80V320c0-17.7-14.3-32-32-32s-32 14.3-32 32v112c0 8.8-7.2 16-16 16H80c-8.8 0-16-7.2-16-16V112c0-8.8 7.2-16 16-16h112c17.7 0 32-14.3 32-32s-14.3-32-32-32z"/></symbol><use href="#ai:fa6-solid:arrow-up-right-from-square"></use>  </svg> </a> <div id="sidebar" class="mb-4 row-start-2 row-end-3 col-span-2 lg:row-start-1 lg:row-end-2 lg:col-span-1 lg:max-w-[17.5rem] onload-animation w-full"> <div class="flex flex-col w-full gap-4 mb-4"> <div class="card-base p-3"> <a aria-label="Go to About Page" href="/about/" class="group block relative mx-auto mt-1 lg:mx-0 lg:mt-0 mb-3
