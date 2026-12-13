@@ -90,6 +90,11 @@ if (document.readyState === 'loading') {
             @keyframes banner-spin { to { transform: rotate(360deg); } }
         </style>  <script>
             (function () {
+                // @swup/astro 每次站内换页会重新执行内联脚本。这里必须只初始化一次，
+                // 否则每翻一页就多注册一个点击监听，点一次按钮会连发好几次请求、闪好几张图。
+                if (window.__bannerWallInit) return;
+                window.__bannerWallInit = true;
+
                 var API = "https://api.199105.xyz/api/wallpaper";
                 var KEY = "banner_wall";
                 var cur = null;
@@ -97,6 +102,14 @@ if (document.readyState === 'loading') {
 
                 function $(id) {
                     return document.getElementById(id);
+                }
+
+                function readStored() {
+                    try {
+                        return JSON.parse(sessionStorage.getItem(KEY) || "null");
+                    } catch (e) {
+                        return null;
+                    }
                 }
 
                 function updateCredit(page) {
@@ -108,15 +121,25 @@ if (document.readyState === 'loading') {
                     if (label) label.textContent = "wallhaven.cc / 随机";
                 }
 
+                function markWall() {
+                    document.documentElement.classList.add("banner-has-wall");
+                }
+
                 function paint(d) {
                     var wrap = $("banner-random-wrap");
                     var img = $("banner-random");
                     if (!wrap || !img || !d || !d.url) return;
+                    if (img.dataset.wall === d.id && wrap.style.opacity === "1") return;
+
                     cur = d;
                     updateCredit(d.page);
-                    // 原图在后台加载，好了再换上去；加载期间先铺缩略图（十几 KB）
+
+                    // 已经有图在显示：等原图加载完一步换掉，不经过缩略图，避免闪一下
+                    var swapping = wrap.style.opacity === "1" && !!img.dataset.wall;
+
                     var pre = new Image();
                     pre.onload = function () {
+                        img.dataset.wall = d.id;
                         img.src = d.url;
                     };
                     pre.src = d.url;
@@ -128,7 +151,11 @@ if (document.readyState === 'loading') {
                         document.documentElement.classList.remove("banner-has-wall");
                         if (d.thumb && img.src !== d.thumb) img.src = d.thumb;
                     };
-                    img.src = d.thumbRaw || d.thumb || d.url;
+
+                    if (!swapping) {
+                        // 首屏 / 换页恢复：先铺十几 KB 的缩略图，原图到了再替换
+                        img.src = d.thumbRaw || d.thumb || d.url;
+                    }
                 }
 
                 function shuffle(btn) {
@@ -139,7 +166,8 @@ if (document.readyState === 'loading') {
 
                     function done() {
                         busy = false;
-                        if (btn) btn.classList.remove("is-loading");
+                        var b = $("banner-shuffle");
+                        if (b) b.classList.remove("is-loading");
                     }
 
                     function run() {
@@ -154,7 +182,7 @@ if (document.readyState === 'loading') {
                                     tries++;
                                     return run();
                                 }
-                                document.documentElement.classList.add("banner-has-wall");
+                                markWall();
                                 paint(d);
                                 try {
                                     sessionStorage.setItem(KEY, JSON.stringify(d));
@@ -168,13 +196,18 @@ if (document.readyState === 'loading') {
                     run();
                 }
 
-                // 解析阶段就判断有没有选过：有就先把默认图压掉，等 DOM 好了直接贴上
-                var stored = null;
-                try {
-                    stored = JSON.parse(sessionStorage.getItem(KEY) || "null");
-                } catch (e) {}
+                // 换页（swup 替换内容）后把之前选的那张贴回去；没选过就什么都不做
+                function restore() {
+                    var d = readStored();
+                    if (!d || !d.url) return;
+                    markWall();
+                    paint(d);
+                }
+
+                // 解析阶段就知道有没有选过：先把默认图压掉，省得「先看默认图再跳」
+                var stored = readStored();
                 if (stored && stored.url) {
-                    document.documentElement.classList.add("banner-has-wall");
+                    markWall();
                     if (stored.thumb) {
                         var l = document.createElement("link");
                         l.rel = "preload";
@@ -184,20 +217,20 @@ if (document.readyState === 'loading') {
                     }
                 }
 
-                // 用事件委托，按钮还没解析出来时点的也算（脚本在 DOM 之前执行）
+                // 事件委托，只注册一次：脚本在 DOM 之前执行，按钮还没解析出来时点的也算
                 document.addEventListener("click", function (e) {
                     var t = e.target;
                     var btn = t && t.closest ? t.closest("#banner-shuffle") : null;
                     if (btn) shuffle(btn);
                 });
 
-                function boot() {
-                    if (stored && stored.url) paint(stored);
-                }
+                document.addEventListener("swup:content:replace", restore);
+                document.addEventListener("swup:page:view", restore);
+
                 if (document.readyState === "loading") {
-                    document.addEventListener("DOMContentLoaded", boot, { once: true });
+                    document.addEventListener("DOMContentLoaded", restore, { once: true });
                 } else {
-                    boot();
+                    restore();
                 }
             })();
         </script>  </div> </div> <div class="absolute w-full z-30 pointer-events-none" style="top: calc(35vh - 3.5rem)"> <!-- The pointer-events-none here prevent blocking the click event of the TOC --> <div class="relative max-w-[var(--page-width)] mx-auto pointer-events-auto"> <div id="main-grid" class="transition duration-700 w-full left-0 right-0 grid grid-cols-[17.5rem_auto] grid-rows-[auto_1fr_auto] lg:grid-rows-[auto]
